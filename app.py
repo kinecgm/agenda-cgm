@@ -257,18 +257,15 @@ if st.session_state.app_vista == "calendario":
                 detalle_dia = mapa_nombres_cal.get(fecha_iter_str, "Día libre 🟢")
                 is_today = (date.today() == date(año_act, mes_act, day))
                 
-                # Volvemos a dejar solo el número para que quepa perfecto en el celular
                 texto_boton = f"**{day}**"
                 btn_key = f"d_{año_act}_{mes_act}_{day}"
                 
                 if not is_today:
-                    # Asignar los colores brillantes exactos
-                    if cant_pacs == 0: color_txt = "#00cc44"   # Verde brillante
-                    elif cant_pacs == 1: color_txt = "#0068c9" # Azul
-                    elif cant_pacs == 2: color_txt = "#ff9900" # Naranja brillante
-                    else: color_txt = "#ff2b2b"                # Rojo
+                    if cant_pacs == 0: color_txt = "#00cc44"
+                    elif cant_pacs == 1: color_txt = "#0068c9"
+                    elif cant_pacs == 2: color_txt = "#ff9900"
+                    else: color_txt = "#ff2b2b"
                     
-                    # Forzamos el color del texto de ese botón específico vía CSS
                     css_colores += f".st-key-{btn_key} button p, .st-key-{btn_key} button strong {{ color: {color_txt} !important; }}\n"
 
                 btn_type = "primary" if is_today else "secondary"
@@ -1127,6 +1124,7 @@ else:
                                 if paciente_dest != "" and paciente_dest.upper() != "ALMUERZO":
                                     st.error("⚠️ La hora de destino ya está ocupada.")
                                 else:
+                                    # 1. PEGAR EN EL DESTINO
                                     df_target.at[idx_dest, 'Paciente'] = str(fila_origen['Paciente'])
                                     df_target.at[idx_dest, 'Detalle / Motivo'] = str(fila_origen['Detalle / Motivo'])
                                     df_target.at[idx_dest, 'Dirección'] = str(fila_origen['Dirección'])
@@ -1135,6 +1133,7 @@ else:
                                     df_target.at[idx_dest, 'Boleta'] = "-"
                                     df_target.at[idx_dest, 'N° Sesión'] = "" 
                                     
+                                    # 2. MODIFICAR EL ORIGEN (SI ES MOVER)
                                     df_origen = df_target if es_mismo_dia else df_clinica.copy()
                                     if accion_reagendar == "Mover":
                                         idx_orig = idx_origen_list[0]
@@ -1146,6 +1145,7 @@ else:
                                         df_origen.at[idx_orig, 'Boleta'] = "-"
                                         df_origen.at[idx_orig, 'N° Sesión'] = ""
                                         
+                                    # 3. GUARDADO ANTI-CHOQUE (Una sola vez a Google Sheets)
                                     try:
                                         hoja_segura = obtener_hoja("Clinica")
                                         datos_seguros = hoja_segura.get_all_records()
@@ -1653,6 +1653,7 @@ else:
                         nuevo_valor_pauta = st.text_input("💻 Valor Pauta Online (CLP):", value=str(df_fichas.at[idx_ficha, 'Valor Pauta']).replace('nan', ''))
                         st.markdown("<br>", unsafe_allow_html=True) 
                         
+                    num_sesion_evo = st.text_input("🔢 N° de Sesión (ej: 1/10):", value="", placeholder="Ej: 1/10")
                     nota_hoy = st.text_area("➕ Agregar evolución de hoy:", value="", height=100)
                     nuevas_notas = st.text_area("✍️ Historial Clínico Completo:", value=str(df_fichas.at[idx_ficha, 'Notas Clínicas']).replace('nan', ''), height=200)
                     
@@ -1668,10 +1669,13 @@ else:
                         texto_final = nuevas_notas
                         if nota_hoy.strip() != "":
                             fecha_actual = date.today().strftime("%d/%m/%Y")
+                            etiqueta_sesion = f" | Sesión {num_sesion_evo.strip()}" if num_sesion_evo.strip() != "" else ""
+                            nueva_entrada = f"📅 [{fecha_actual}]{etiqueta_sesion} - {nota_hoy.strip()}"
+                            
                             if texto_final.strip() != "":
-                                texto_final = f"{texto_final.strip()}\n\n📅 [{fecha_actual}] - {nota_hoy.strip()}"
+                                texto_final = f"{texto_final.strip()}\n\n{nueva_entrada}"
                             else:
-                                texto_final = f"📅 [{fecha_actual}] - {nota_hoy.strip()}"
+                                texto_final = nueva_entrada
                                 
                         df_fichas.at[idx_ficha, 'Notas Clínicas'] = texto_final
                         df_fichas.at[idx_ficha, 'Valor Sesión'] = nuevo_valor
@@ -1875,7 +1879,7 @@ else:
                         if 'Boleta' not in df_full_clinica_dash.columns: df_full_clinica_dash['Boleta'] = "-"
                         
                         for index, row in df_editado_dash.iterrows():
-                            hora_limpia = str(row['Hora']).replace("🔴 ", "").replace("🔴", "").str.strip()
+                            hora_limpia = str(row['Hora']).replace("🔴 ", "").replace("🔴", "").strip()
                             mask_clinica = (df_full_clinica_dash['Fecha'] == row['Fecha']) & \
                                            (df_full_clinica_dash['Hora'].astype(str).str.replace("🔴 ", "").str.replace("🔴", "").str.strip() == hora_limpia) & \
                                            (df_full_clinica_dash['Paciente'].astype(str).str.strip().str.upper() == str(row['Paciente']).strip().upper())
