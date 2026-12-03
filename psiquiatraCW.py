@@ -120,7 +120,7 @@ def conectar_bd():
     cliente = gspread.authorize(creds)
     
     # ⬇️ PEGA AQUÍ EL LINK DEL GOOGLE SHEET DE LA PROFESORA DE INGLÉS ⬇️
-    doc_psiquiatria = cliente.open_by_url(https://docs.google.com/spreadsheets/d/1Bb1bzJWzVDxrMQLINqP4ALOsLuRTTrKWFn1ibvq5v8Q/edit?gid=2028518670#gid=2028518670)
+    doc_psiquiatria = cliente.open_by_url("https://docs.google.com/spreadsheets/d/1Bb1bzJWzVDxrMQLINqP4ALOsLuRTTrKWFn1ibvq5v8Q/edit?gid=2028518670#gid=2028518670")
     
     return doc_psiquiatria, creds
 
