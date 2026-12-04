@@ -798,7 +798,6 @@ else:
         df_sem_personal = cargar_tabla("Personal") 
         mapa_info_pacientes = obtener_info_completa_pacientes() 
         
-        # El truco del 8vo elemento invisible para que se apile verticalmente en celular sin romper el mes
         cols_sem = st.columns([1, 1, 1, 1, 1, 1, 1, 0.01])
         dias_nombres_cortos = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
         
@@ -850,7 +849,6 @@ else:
                             mot_c = ev['motivo']
                             pac_n = str(ev['texto']).strip()
                             
-                            # Recuperar información segura
                             info = mapa_info_pacientes.get(pac_n.upper(), {})
                             edad_tt = info.get('edad', '') if info.get('edad', '') else '-'
                             diag_tt = info.get('diag', '') if info.get('diag', '') else '-'
@@ -1347,12 +1345,10 @@ else:
             mapa_val = obtener_valor_por_paciente()
             mapa_pau = obtener_valor_pauta_por_paciente()
             
-            # Lógica para la edición del día
             for idx, r in df_clinica_editado.iterrows():
                 pac = str(r['Paciente']).strip()
                 dir_cal = str(r['Dirección']).strip()
                 if pac != "" and pac.upper() != "ALMUERZO":
-                    
                     mask_f = df_fichas_sync['Paciente'].astype(str).str.strip().str.upper() == pac.upper()
                     if mask_f.any():
                         idx_f = df_fichas_sync[mask_f].index[0]
@@ -1369,15 +1365,12 @@ else:
                         
                     pago_est = str(r['Pago']).strip()
                     abono_val = parse_dinero(r['Abono ($)'])
-                    
-                    # Limpiamos visualmente la celda para que "30" se convierta en "30000" a la vista
                     df_clinica_editado.at[idx, 'Abono ($)'] = str(int(abono_val)) if abono_val > 0 else ""
 
                     motivo = str(r['Detalle / Motivo']).strip()
                     val_ses = mapa_pau.get(pac.upper(), 0.0) if motivo == "Pauta Online 💻" else mapa_val.get(pac.upper(), 0.0)
                     billetera_act = float(df_fichas_sync.at[idx_f, 'Billetera'])
                     
-                    # Evaluamos los ingresos manuales del día solo si agrega plata al tanque
                     if abono_val > val_ses and val_ses > 0 and pago_est not in ["Pagada (Excedente) ✅"]:
                         excedente = abono_val - val_ses
                         df_fichas_sync.at[idx_f, 'Billetera'] = billetera_act + excedente
@@ -1396,7 +1389,6 @@ else:
             exito2 = guardar_dia("Personal", fecha_str, df_personal)
             
             if exito1:
-                # El Tanque Mágico se activa automáticamente GOTA A GOTA (no toca el futuro)
                 if ejecutar_barrido_billeteras():
                     st.toast("⛽ 👋 El Tanque Mágico descontó sesiones impagas automáticamente!")
                         
@@ -1527,6 +1519,39 @@ else:
         else:
             paciente_seleccionado = st.selectbox("🔍 Selecciona un paciente:", ["-- Selecciona --"] + lista_pacientes, key="selector_paciente_unico")
             if paciente_seleccionado != "-- Selecciona --":
+                
+                # --- NUEVA FUNCIÓN: RENOMBRAR / CORREGIR NOMBRE ---
+                with st.expander("✏️ Renombrar / Corregir Nombre de este Paciente"):
+                    col_ren1, col_ren2 = st.columns([3, 1])
+                    with col_ren1:
+                        nombre_corregido = st.text_input("Nuevo nombre completo:", value=paciente_seleccionado, key="input_rename_pac")
+                    with col_ren2:
+                        st.markdown("<br>", unsafe_allow_html=True)
+                        btn_renombrar = st.button("🔄 Actualizar Nombre", use_container_width=True)
+                    
+                    if btn_renombrar:
+                        nuevo_limpio = nombre_corregido.strip().title()
+                        if nuevo_limpio == "" or nuevo_limpio.upper() == paciente_seleccionado.upper():
+                            st.warning("Escribe un nombre diferente.")
+                        else:
+                            with st.spinner("Actualizando registros clínicos..."):
+                                # 1. Actualizar en Fichas
+                                df_f_ren = cargar_tabla("Fichas")
+                                mask_f_ren = df_f_ren['Paciente'].astype(str).str.strip().str.upper() == paciente_seleccionado.upper()
+                                df_f_ren.loc[mask_f_ren, 'Paciente'] = nuevo_limpio
+                                guardar_tabla("Fichas", df_f_ren)
+                                
+                                # 2. Actualizar en Clinica (citas pasadas, hoy y futuras)
+                                df_c_ren = cargar_tabla("Clinica")
+                                if not df_c_ren.empty and 'Paciente' in df_c_ren.columns:
+                                    mask_c_ren = df_c_ren['Paciente'].astype(str).str.strip().str.upper() == paciente_seleccionado.upper()
+                                    df_c_ren.loc[mask_c_ren, 'Paciente'] = nuevo_limpio
+                                    guardar_tabla("Clinica", df_c_ren)
+                                
+                                st.success(f"✅ ¡Nombre actualizado a {nuevo_limpio} en todo el sistema!")
+                                time.sleep(1.5)
+                                st.rerun()
+
                 df_fichas = cargar_tabla("Fichas")
                 if df_fichas.empty or 'Paciente' not in df_fichas.columns: 
                     df_fichas = pd.DataFrame(columns=['Paciente', 'Teléfono', 'Edad', 'Diagnóstico', 'Notas Clínicas', 'Valor Sesión', 'Dirección'])
@@ -1784,14 +1809,12 @@ else:
         
         stats = calcular_dashboard_mensual(mes_dashboard)
         
-        # Calcular Billeteras Activas Globales
         df_fichas_billetera = cargar_tabla("Fichas")
         if not df_fichas_billetera.empty and 'Billetera' in df_fichas_billetera.columns:
             total_billetera_global = pd.to_numeric(df_fichas_billetera['Billetera'], errors='coerce').fillna(0).sum()
         else:
             total_billetera_global = 0.0
             
-        # --- CÁLCULO SII INCORPORADO SÓLO CON BOLETA ---
         tasa_sii_actual = obtener_tasa_sii(año_seleccionado)
         impuesto_estimado = stats['ingresos_boleta'] * tasa_sii_actual
         liquido_estimado = stats['ingresos'] - impuesto_estimado
