@@ -1665,9 +1665,11 @@ else:
                 
                 st.markdown("---")
                 
+                                # --- FORMULARIO DE FICHA CLÍNICA CON RUT Y ASISTENTE SII ---
                 with st.form(key=f"form_ficha_{paciente_seleccionado}"):
                     col_f1, col_f2 = st.columns(2)
                     with col_f1:
+                        nuevo_rut = st.text_input("🪪 RUT Paciente:", value=str(df_fichas.at[idx_ficha, 'RUT'] if 'RUT' in df_fichas.columns else '').replace('nan', ''), placeholder="12.345.678-9")
                         nuevo_tel = st.text_input("📞 Teléfono:", value=str(df_fichas.at[idx_ficha, 'Teléfono']).replace('nan', ''))
                         nueva_edad = st.text_input("🎂 Edad:", value=str(df_fichas.at[idx_ficha, 'Edad']).replace('nan', ''))
                         nuevo_dir = st.text_input("📍 Dirección Base:", value=str(df_fichas.at[idx_ficha, 'Dirección']).replace('nan', ''), help="Se rellenará automáticamente en el calendario.")
@@ -1685,6 +1687,8 @@ else:
                     if st.form_submit_button("💾 Guardar Ficha"):
                         nueva_b = parse_dinero(nueva_billetera)
 
+                        if 'RUT' not in df_fichas.columns: df_fichas['RUT'] = ""
+                        df_fichas.at[idx_ficha, 'RUT'] = nuevo_rut
                         df_fichas.at[idx_ficha, 'Teléfono'] = nuevo_tel
                         df_fichas.at[idx_ficha, 'Edad'] = nueva_edad
                         df_fichas.at[idx_ficha, 'Dirección'] = nuevo_dir
@@ -1712,6 +1716,40 @@ else:
                             
                         st.success("¡Ficha actualizada!")
                         time.sleep(1)
+                        st.rerun()
+
+                # --- ASISTENTE RÁPIDO PARA EMISIÓN DE BOLETA SII ---
+                rut_actual = str(df_fichas.at[idx_ficha, 'RUT'] if 'RUT' in df_fichas.columns else '').strip()
+                val_sesion_num = parse_dinero(df_fichas.at[idx_ficha, 'Valor Sesión'])
+                
+                with st.expander("🧾 Emitir Boleta de Honorarios SII (Acceso Rápido)"):
+                    st.markdown("Calcula los montos exactos con la retención legal vigente y accede directamente al formulario del SII.")
+                    
+                    tasa_2026 = obtener_tasa_sii(date.today().year)
+                    
+                    col_bhe1, col_bhe2 = st.columns(2)
+                    with col_bhe1:
+                        tipo_calculo = st.radio("¿El valor ingresado es líquido o bruto?", ["Es lo que recibo (Líquido)", "Es el total antes de impuesto (Bruto)"], index=0)
+                        
+                        if tipo_calculo == "Es lo que recibo (Líquido)":
+                            m_liquido = val_sesion_num
+                            m_bruto = m_liquido / (1 - tasa_2026) if m_liquido > 0 else 0.0
+                            m_retencion = m_bruto - m_liquido
+                        else:
+                            m_bruto = val_sesion_num
+                            m_retencion = m_bruto * tasa_2026
+                            m_liquido = m_bruto - m_retencion
+                            
+                        st.write(f"**RUT Receptor:** `{rut_actual if rut_actual else 'Sin RUT registrado'}`")
+                        st.write(f"**Monto Bruto:** `${m_bruto:,.0f}`".replace(",", "."))
+                        st.write(f"**Retención SII ({tasa_2026*100:.2f}%):** `${m_retencion:,.0f}`".replace(",", "."))
+                        st.write(f"**Monto Líquido:** `${m_liquido:,.0f}`".replace(",", "."))
+                        
+                    with col_bhe2:
+                        glosa_sugerida = f"Atención kinésica integral - {paciente_seleccionado}"
+                        st.text_area("Glosa sugerida (copiar y pegar):", value=glosa_sugerida, height=80)
+                        st.markdown("<br>", unsafe_allow_html=True)
+                        st.link_button("🚀 Ir a Emitir Boleta en SII.cl", "https://zeus.sii.cl/cvc_cgi/bhe/bhe_emisor_ingresodatos_e.cgi", type="primary", use_container_width=True)
                         st.rerun()
 
                 st.markdown("---")
