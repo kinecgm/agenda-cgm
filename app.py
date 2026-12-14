@@ -154,10 +154,10 @@ def guardar_tabla(nombre_hoja, df):
     if df is None or df.empty or len(df.columns) == 0:
         st.error(f"🛡️ Bloqueo de seguridad: se evitó sobrescribir '{nombre_hoja}' con una tabla vacía.")
         return
+    hoja = obtener_hoja(nombre_hoja)
     hoja.clear()
-    if not df.empty:
-        df_limpio = df.fillna("").astype(str)
-        hoja.update([df_limpio.columns.values.tolist()] + df_limpio.values.tolist())
+    df_limpio = df.fillna("").astype(str)
+    hoja.update([df_limpio.columns.values.tolist()] + df_limpio.values.tolist())
     st.cache_data.clear()
 
 def parse_dinero(val):
@@ -173,6 +173,7 @@ def parse_dinero(val):
         return v
     except:
         return 0.0
+
 
 # --- CÁLCULO DE IMPUESTOS SII CHILE LEY 21.133 ---
 def obtener_tasa_sii(anio):
