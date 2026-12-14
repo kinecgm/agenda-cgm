@@ -198,6 +198,8 @@ def ir_a_hoy():
     st.session_state.app_vista = "dia"
 
 def cambiar_mes(delta):
+    if "app_mes_cal" not in st.session_state:
+        st.session_state.app_mes_cal = date.today().replace(day=1)
     mes = st.session_state.app_mes_cal.month - 1 + delta
     año = st.session_state.app_mes_cal.year + mes // 12
     mes = mes % 12 + 1
@@ -560,8 +562,8 @@ else:
         if df_completo.empty or 'Paciente' not in df_completo.columns: return "1"
         df_hist = df_completo[(df_completo['Paciente'].str.strip().str.upper() == nombre_norm) & (~df_completo['Detalle / Motivo'].isin(["Personal / Trámite 🛑", "Gimnasio 🏋️", "Pauta Online 💻"]))].copy()
         if df_hist.empty: return "1"
-        df_hist['FechaHora'] = pd.to_datetime(df_hist['Fecha'] + ' ' + df_hist['Hora'])
-        fecha_hora_actual = pd.to_datetime(f"{fecha_actual} {hora_actual}")
+        df_hist['FechaHora'] = pd.to_datetime(df_hist['Fecha'] + ' ' + df_hist['Hora'], errors='coerce')
+        fecha_hora_actual = pd.to_datetime(f"{fecha_actual} {hora_actual}", errors='coerce')
         contador = len(df_hist[df_hist['FechaHora'] <= fecha_hora_actual])
         return str(contador if contador > 0 else 1)
 
@@ -1669,7 +1671,7 @@ else:
                 
                 st.markdown("---")
                 
-                                # --- FORMULARIO DE FICHA CLÍNICA CON RUT Y ASISTENTE SII ---
+                # --- FORMULARIO DE FICHA CLÍNICA CON RUT Y ASISTENTE SII ---
                 with st.form(key=f"form_ficha_{paciente_seleccionado}"):
                     col_f1, col_f2 = st.columns(2)
                     with col_f1:
@@ -1762,31 +1764,43 @@ else:
                         col_p1, col_p2 = st.columns(2)
                         with col_p1:
                             fecha_pauta = st.date_input("📅 Fecha de entrega / venta:", value=date.today())
-                            detalle_pauta = st.text_input("📝 Detalle Pauta:", placeholder="Ej: Pauta readaptación rodilla - Mes 1")
+                            hora_pauta = st.selectbox("🕒 Hora de registro:", horas_30_min, index=len(horas_30_min)-1)
                         with col_p2:
                             monto_pauta = st.number_input("💰 Valor Pauta (CLP):", min_value=0, value=int(val_pauta_def), step=1000)
-                            estado_pago_pauta = st.selectbox("💳 Estado de Pago:", ["Pendiente ⏳", "Pagada ✅"])
+                            estado_pago_pauta = st.selectbox("💳 Estado de Pago:", ["No pagada ❌", "Pagada ✅"])
                         
                         if st.form_submit_button("💾 Registrar Pauta Online"):
-                            nueva_fila_pauta = {
-                                "Fecha": fecha_pauta.strftime("%Y-%m-%d"),
-                                "Hora": "Pauta Online",
-                                "Paciente": paciente_seleccionado,
-                                "Tipo": "Pauta Online",
-                                "Dirección": "Online",
-                                "Valor": monto_pauta,
-                                "Pago": estado_pago_pauta,
-                                "Notas": detalle_pauta
-                            }
-                            df_clinica = pd.concat([df_clinica, pd.DataFrame([nueva_fila_pauta])], ignore_index=True)
-                            guardar_tabla("Clinica", df_clinica)
-                            
-                            if estado_pago_pauta == "Pendiente ⏳" and ejecutar_barrido_billeteras():
-                                st.toast("⛽ ¡El Tanque Mágico pagó esta pauta automáticamente!")
+                            with st.spinner("Registrando Pauta Online..."):
+                                df_full_c = cargar_tabla("Clinica")
+                                if 'Abono ($)' not in df_full_c.columns: df_full_c['Abono ($)'] = ""
+                                if 'Boleta' not in df_full_c.columns: df_full_c['Boleta'] = "-"
                                 
-                            st.success("¡Pauta Online registrada en tu agenda y finanzas!")
-                            time.sleep(1)
-                            st.rerun()
+                                nueva_fila_pauta = pd.DataFrame([{
+                                    "Fecha": fecha_pauta.strftime("%Y-%m-%d"),
+                                    "Hora": hora_pauta,
+                                    "Paciente": paciente_seleccionado,
+                                    "Detalle / Motivo": "Pauta Online 💻",
+                                    "Dirección": "Online",
+                                    "Minutos de Viaje": 0,
+                                    "Hora de Salida": "",
+                                    "Ruta Maps": "",
+                                    "Alarma": "",
+                                    "Estado": "Entregada 📩",
+                                    "N° Sesión": "Pauta",
+                                    "Pago": estado_pago_pauta,
+                                    "Abono ($)": str(int(monto_pauta)) if (estado_pago_pauta == "Pagada ✅" and monto_pauta > 0) else "",
+                                    "Boleta": "-",
+                                    "Recordatorio": ""
+                                }])
+                                df_full_c = pd.concat([df_full_c, nueva_fila_pauta], ignore_index=True)
+                                guardar_tabla("Clinica", df_full_c)
+                                
+                                if estado_pago_pauta == "No pagada ❌" and ejecutar_barrido_billeteras():
+                                    st.toast("⛽ ¡El Tanque Mágico pagó esta pauta automáticamente!")
+                                    
+                                st.success("✅ ¡Pauta Online registrada en tu agenda y finanzas!")
+                                time.sleep(1)
+                                st.rerun()
 
                 # --- ZONA DE PELIGRO: ELIMINAR PACIENTE ---
                 st.markdown("---")
