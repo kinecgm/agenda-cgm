@@ -1722,87 +1722,67 @@ else:
                 rut_actual = str(df_fichas.at[idx_ficha, 'RUT'] if 'RUT' in df_fichas.columns else '').strip()
                 val_sesion_num = parse_dinero(df_fichas.at[idx_ficha, 'Valor Sesión'])
                 
-                with st.expander("🧾 Emitir Boleta de Honorarios SII (Acceso Rápido)"):
-                    st.markdown("Calcula los montos exactos con la retención legal vigente y accede directamente al formulario del SII.")
-                    
+                with st.expander("🧾 Emitir Boleta de Honorarios SII (Copiar en 1 Clic)"):
                     tasa_2026 = obtener_tasa_sii(date.today().year)
+                    tipo_calculo = st.radio("¿El valor ingresado es líquido o bruto?", ["Es lo que recibo (Líquido)", "Es el total antes de impuesto (Bruto)"], index=0)
+                    
+                    if tipo_calculo == "Es lo que recibo (Líquido)":
+                        m_liquido = val_sesion_num
+                        m_bruto = m_liquido / (1 - tasa_2026) if m_liquido > 0 else 0.0
+                        m_retencion = m_bruto - m_liquido
+                    else:
+                        m_bruto = val_sesion_num
+                        m_retencion = m_bruto * tasa_2026
+                        m_liquido = m_bruto - m_retencion
+                        
+                    st.caption(f"Retención 2026 ({tasa_2026*100:.2f}%): ${m_retencion:,.0f} | Líquido: ${m_liquido:,.0f}".replace(",", "."))
                     
                     col_bhe1, col_bhe2 = st.columns(2)
                     with col_bhe1:
-                        tipo_calculo = st.radio("¿El valor ingresado es líquido o bruto?", ["Es lo que recibo (Líquido)", "Es el total antes de impuesto (Bruto)"], index=0)
-                        
-                        if tipo_calculo == "Es lo que recibo (Líquido)":
-                            m_liquido = val_sesion_num
-                            m_bruto = m_liquido / (1 - tasa_2026) if m_liquido > 0 else 0.0
-                            m_retencion = m_bruto - m_liquido
-                        else:
-                            m_bruto = val_sesion_num
-                            m_retencion = m_bruto * tasa_2026
-                            m_liquido = m_bruto - m_retencion
-                            
-                        st.write(f"**RUT Receptor:** `{rut_actual if rut_actual else 'Sin RUT registrado'}`")
-                        st.write(f"**Monto Bruto:** `${m_bruto:,.0f}`".replace(",", "."))
-                        st.write(f"**Retención SII ({tasa_2026*100:.2f}%):** `${m_retencion:,.0f}`".replace(",", "."))
-                        st.write(f"**Monto Líquido:** `${m_liquido:,.0f}`".replace(",", "."))
-                        
+                        st.markdown("**1. RUT Receptor (toca para copiar):**")
+                        st.code(rut_actual if rut_actual else "Sin RUT", language=None)
+                        st.markdown("**2. Monto Bruto a ingresar en SII:**")
+                        st.code(f"{int(round(m_bruto))}", language=None)
                     with col_bhe2:
-                        glosa_sugerida = f"Atención kinésica integral - {paciente_seleccionado}"
-                        st.text_area("Glosa sugerida (copiar y pegar):", value=glosa_sugerida, height=80)
+                        st.markdown("**3. Glosa del servicio:**")
+                        st.code(f"Atención kinésica integral - {paciente_seleccionado}", language=None)
                         st.markdown("<br>", unsafe_allow_html=True)
-                        st.link_button("🚀 Ir a Emitir Boleta en SII.cl", "https://www.sii.cl/servicios_online/1040-1287.html", type="primary", use_container_width=True)
-                        st.rerun()
+                        st.link_button("🚀 Abrir Portal BHE SII.cl", "https://www.sii.cl/servicios_online/1040-1287.html", type="primary", use_container_width=True)
 
                 st.markdown("---")
+
+                # --- VENDER NUEVA PAUTA ONLINE ---
                 with st.expander("💻 Vender Nueva Pauta Online"):
-                    st.markdown("Registra una pauta vendida. Se incorporará como 'No pagada' al final del día seleccionado para su control y cobro.")
-                    
-                    mapa_pau_t3 = obtener_valor_pauta_por_paciente()
-                    valor_actual_pauta = mapa_pau_t3.get(paciente_seleccionado.upper(), 0.0)
-                    
-                    col_vp1, col_vp2, col_vp3 = st.columns(3)
-                    with col_vp1:
-                        fecha_nueva_pauta = st.date_input("Fecha de venta:", value=date.today())
-                    with col_vp2:
-                        st.info(f"💰 Valor a cobrar: ${valor_actual_pauta:,.0f}".replace(",", "."))
-                    with col_vp3:
-                        st.markdown("<br>", unsafe_allow_html=True)
-                        if st.button("🚀 Registrar Pauta", use_container_width=True, type="primary"):
-                            if valor_actual_pauta == 0:
-                                st.error("⚠️ Define el 'Valor Pauta Online' en la Ficha de abajo y guárdalo primero.")
-                            else:
-                                fecha_pauta_str = fecha_nueva_pauta.strftime("%Y-%m-%d")
-                                df_dia_pauta = cargar_datos_clinica(fecha_pauta_str)
+                    val_pauta_def = parse_dinero(df_fichas.at[idx_ficha, 'Valor Pauta'])
+                    with st.form(key=f"form_pauta_{paciente_seleccionado}"):
+                        col_p1, col_p2 = st.columns(2)
+                        with col_p1:
+                            fecha_pauta = st.date_input("📅 Fecha de entrega / venta:", value=date.today())
+                            detalle_pauta = st.text_input("📝 Detalle Pauta:", placeholder="Ej: Pauta readaptación rodilla - Mes 1")
+                        with col_p2:
+                            monto_pauta = st.number_input("💰 Valor Pauta (CLP):", min_value=0, value=int(val_pauta_def), step=1000)
+                            estado_pago_pauta = st.selectbox("💳 Estado de Pago:", ["Pendiente ⏳", "Pagada ✅"])
+                        
+                        if st.form_submit_button("💾 Registrar Pauta Online"):
+                            nueva_fila_pauta = {
+                                "Fecha": fecha_pauta.strftime("%Y-%m-%d"),
+                                "Hora": "Pauta Online",
+                                "Paciente": paciente_seleccionado,
+                                "Tipo": "Pauta Online",
+                                "Dirección": "Online",
+                                "Valor": monto_pauta,
+                                "Pago": estado_pago_pauta,
+                                "Notas": detalle_pauta
+                            }
+                            df_clinica = pd.concat([df_clinica, pd.DataFrame([nueva_fila_pauta])], ignore_index=True)
+                            guardar_tabla("Clinica", df_clinica)
+                            
+                            if estado_pago_pauta == "Pendiente ⏳" and ejecutar_barrido_billeteras():
+                                st.toast("⛽ ¡El Tanque Mágico pagó esta pauta automáticamente!")
                                 
-                                minuto_base = 0
-                                while f"23:{minuto_base:02d}" in df_dia_pauta['Hora'].values:
-                                    minuto_base += 1
-                                hora_final_pauta = f"23:{minuto_base:02d}"
-                                
-                                nueva_fila_pauta = pd.DataFrame([{
-                                    "Hora": hora_final_pauta, 
-                                    "Paciente": paciente_seleccionado, 
-                                    "Detalle / Motivo": "Pauta Online 💻",
-                                    "Dirección": "-", 
-                                    "Minutos de Viaje": 0, 
-                                    "Hora de Salida": "-", 
-                                    "Ruta Maps": "-", 
-                                    "Alarma": "-",
-                                    "Estado": "Entregada 📩", 
-                                    "N° Sesión": "Pauta", 
-                                    "Pago": "No pagada ❌",
-                                    "Abono ($)": "",
-                                    "Boleta": "-",
-                                    "Recordatorio": "-"
-                                }])
-                                df_dia_pauta = pd.concat([df_dia_pauta, nueva_fila_pauta], ignore_index=True)
-                                
-                                with st.spinner("Registrando venta en el sistema..."):
-                                    guardar_dia("Clinica", fecha_pauta_str, df_dia_pauta)
-                                    if ejecutar_barrido_billeteras():
-                                        st.toast("⛽ ¡El Tanque Mágico cubrió la Pauta automáticamente!")
-                                    st.success("✅ ¡Pauta registrada exitosamente!")
-                                    time.sleep(1.5)
-                                    st.rerun()
+                            st.success("¡Pauta Online registrada en tu agenda y finanzas!")
+                            time.sleep(1)
+                            st.rerun()
 
                 # --- ZONA DE PELIGRO: ELIMINAR PACIENTE ---
                 st.markdown("---")
