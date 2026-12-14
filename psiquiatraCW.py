@@ -119,7 +119,6 @@ def conectar_bd():
     creds = Credentials.from_service_account_info(credenciales_json, scopes=scopes)
     cliente = gspread.authorize(creds)
     
-    # ⬇️ PEGA AQUÍ EL LINK DEL GOOGLE SHEET DE LA PROFESORA DE INGLÉS ⬇️
     doc_psiquiatria = cliente.open_by_url("https://docs.google.com/spreadsheets/d/1Bb1bzJWzVDxrMQLINqP4ALOsLuRTTrKWFn1ibvq5v8Q/edit?gid=2028518670#gid=2028518670")
     
     return doc_psiquiatria, creds
@@ -146,11 +145,14 @@ def cargar_tabla(nombre_hoja):
         st.stop() 
 
 def guardar_tabla(nombre_hoja, df):
+    # SEGURO ANTI-BORRADO: Si la tabla viene vacía, bloquea el guardado para no borrar el Sheet
+    if df is None or df.empty or len(df.columns) == 0:
+        st.error(f"🛡️ Bloqueo de seguridad: se evitó sobrescribir '{nombre_hoja}' con una tabla vacía.")
+        return
     hoja = obtener_hoja(nombre_hoja)
     hoja.clear()
-    if not df.empty:
-        df_limpio = df.fillna("").astype(str)
-        hoja.update([df_limpio.columns.values.tolist()] + df_limpio.values.tolist())
+    df_limpio = df.fillna("").astype(str)
+    hoja.update([df_limpio.columns.values.tolist()] + df_limpio.values.tolist())
     st.cache_data.clear()
 
 def parse_dinero(val):
@@ -190,6 +192,8 @@ def ir_a_hoy():
     st.session_state.app_vista = "dia"
 
 def cambiar_mes(delta):
+    if "app_mes_cal" not in st.session_state:
+        st.session_state.app_mes_cal = date.today().replace(day=1)
     mes = st.session_state.app_mes_cal.month - 1 + delta
     año = st.session_state.app_mes_cal.year + mes // 12
     mes = mes % 12 + 1
@@ -537,8 +541,8 @@ else:
         if df_completo.empty or 'Paciente' not in df_completo.columns: return "1"
         df_hist = df_completo[(df_completo['Paciente'].str.strip().str.upper() == nombre_norm) & (~df_completo['Detalle / Motivo'].isin(["Personal / Trámite 🛑", "Receta / Certificado 📄"]))].copy()
         if df_hist.empty: return "1"
-        df_hist['FechaHora'] = pd.to_datetime(df_hist['Fecha'] + ' ' + df_hist['Hora'])
-        fecha_hora_actual = pd.to_datetime(f"{fecha_actual} {hora_actual}")
+        df_hist['FechaHora'] = pd.to_datetime(df_hist['Fecha'] + ' ' + df_hist['Hora'], errors='coerce')
+        fecha_hora_actual = pd.to_datetime(f"{fecha_actual} {hora_actual}", errors='coerce')
         contador = len(df_hist[df_hist['FechaHora'] <= fecha_hora_actual])
         return str(contador if contador > 0 else 1)
 
@@ -1400,6 +1404,39 @@ else:
         else:
             paciente_seleccionado = st.selectbox("🔍 Selecciona un paciente:", ["-- Selecciona --"] + lista_pacientes, key="selector_paciente_unico")
             if paciente_seleccionado != "-- Selecciona --":
+                
+                # --- RENOMBRAR / CORREGIR NOMBRE DE ESTE PACIENTE ---
+                with st.expander("✏️ Renombrar / Corregir Nombre de este Paciente"):
+                    col_ren1, col_ren2 = st.columns([3, 1])
+                    with col_ren1:
+                        nombre_corregido = st.text_input("Nuevo nombre completo:", value=paciente_seleccionado, key="input_rename_pac")
+                    with col_ren2:
+                        st.markdown("<br>", unsafe_allow_html=True)
+                        btn_renombrar = st.button("🔄 Actualizar Nombre", use_container_width=True)
+                    
+                    if btn_renombrar:
+                        nuevo_limpio = nombre_corregido.strip().title()
+                        if nuevo_limpio == "" or nuevo_limpio.upper() == paciente_seleccionado.upper():
+                            st.warning("Escribe un nombre diferente.")
+                        else:
+                            with st.spinner("Actualizando registros clínicos..."):
+                                # 1. Actualizar en Fichas
+                                df_f_ren = cargar_tabla("Fichas")
+                                mask_f_ren = df_f_ren['Paciente'].astype(str).str.strip().str.upper() == paciente_seleccionado.upper()
+                                df_f_ren.loc[mask_f_ren, 'Paciente'] = nuevo_limpio
+                                guardar_tabla("Fichas", df_f_ren)
+                                
+                                # 2. Actualizar en Clinica (citas pasadas, hoy y futuras)
+                                df_c_ren = cargar_tabla("Clinica")
+                                if not df_c_ren.empty and 'Paciente' in df_c_ren.columns:
+                                    mask_c_ren = df_c_ren['Paciente'].astype(str).str.strip().str.upper() == paciente_seleccionado.upper()
+                                    df_c_ren.loc[mask_c_ren, 'Paciente'] = nuevo_limpio
+                                    guardar_tabla("Clinica", df_c_ren)
+                                
+                                st.success(f"✅ ¡Nombre actualizado a {nuevo_limpio} en todo el sistema!")
+                                time.sleep(1.5)
+                                st.rerun()
+
                 df_fichas = cargar_tabla("Fichas")
                 if df_fichas.empty or 'Paciente' not in df_fichas.columns: 
                     df_fichas = pd.DataFrame(columns=['Paciente', 'RUT', 'Teléfono', 'Edad', 'Previsión', 'Diagnóstico', 'Fármacos', 'Notas Clínicas', 'Valor Sesión', 'Valor Online', 'Billetera'])
@@ -1515,7 +1552,7 @@ else:
                 with st.form(key=f"form_ficha_{paciente_seleccionado}"):
                     col_f1, col_f2 = st.columns(2)
                     with col_f1:
-                        nuevo_rut = st.text_input("🪪 RUT:", value=str(df_fichas.at[idx_ficha, 'RUT']).replace('nan', ''))
+                        nuevo_rut = st.text_input("🪪 RUT:", value=str(df_fichas.at[idx_ficha, 'RUT']).replace('nan', ''), placeholder="12.345.678-9")
                         nuevo_tel = st.text_input("📞 Teléfono:", value=str(df_fichas.at[idx_ficha, 'Teléfono']).replace('nan', ''))
                         nueva_edad = st.text_input("🎂 Edad:", value=str(df_fichas.at[idx_ficha, 'Edad']).replace('nan', ''))
                         nueva_prevision = st.text_input("🏥 Previsión (Fonasa/Isapre/Particular):", value=str(df_fichas.at[idx_ficha, 'Previsión']).replace('nan', ''))
@@ -1563,6 +1600,37 @@ else:
                         st.success("¡Ficha actualizada!")
                         time.sleep(1)
                         st.rerun()
+
+                # --- ASISTENTE RÁPIDO PARA EMISIÓN DE BOLETA SII ---
+                rut_actual = str(df_fichas.at[idx_ficha, 'RUT'] if 'RUT' in df_fichas.columns else '').strip()
+                val_sesion_num = parse_dinero(df_fichas.at[idx_ficha, 'Valor Sesión'])
+                
+                with st.expander("🧾 Emitir Boleta de Honorarios SII (Copiar en 1 Clic)"):
+                    tasa_2026 = obtener_tasa_sii(date.today().year)
+                    tipo_calculo = st.radio("¿El valor ingresado es líquido o bruto?", ["Es lo que recibo (Líquido)", "Es el total antes de impuesto (Bruto)"], index=0)
+                    
+                    if tipo_calculo == "Es lo que recibo (Líquido)":
+                        m_liquido = val_sesion_num
+                        m_bruto = m_liquido / (1 - tasa_2026) if m_liquido > 0 else 0.0
+                        m_retencion = m_bruto - m_liquido
+                    else:
+                        m_bruto = val_sesion_num
+                        m_retencion = m_bruto * tasa_2026
+                        m_liquido = m_bruto - m_retencion
+                        
+                    st.caption(f"Retención {date.today().year} ({tasa_2026*100:.2f}%): ${m_retencion:,.0f} | Líquido: ${m_liquido:,.0f}".replace(",", "."))
+                    
+                    col_bhe1, col_bhe2 = st.columns(2)
+                    with col_bhe1:
+                        st.markdown("**1. RUT Receptor (toca para copiar):**")
+                        st.code(rut_actual if rut_actual else "Sin RUT", language=None)
+                        st.markdown("**2. Monto Bruto a ingresar en SII:**")
+                        st.code(f"{int(round(m_bruto))}", language=None)
+                    with col_bhe2:
+                        st.markdown("**3. Glosa del servicio:**")
+                        st.code(f"Atención médica psiquiátrica - {paciente_seleccionado}", language=None)
+                        st.markdown("<br>", unsafe_allow_html=True)
+                        st.link_button("🚀 Abrir Portal BHE SII.cl", "https://www.sii.cl/servicios_online/1040-1287.html", type="primary", use_container_width=True)
 
                 st.markdown("---")
                 with st.expander("📄 Registrar Receta / Certificado / Informe (Sin ocupar bloque horario)"):
