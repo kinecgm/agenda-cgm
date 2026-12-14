@@ -1749,7 +1749,7 @@ else:
                         glosa_sugerida = f"Atención kinésica integral - {paciente_seleccionado}"
                         st.text_area("Glosa sugerida (copiar y pegar):", value=glosa_sugerida, height=80)
                         st.markdown("<br>", unsafe_allow_html=True)
-                        st.link_button("🚀 Ir a Emitir Boleta en SII.cl", "https://zeus.sii.cl/cvc_cgi/bhe/bhe_emisor_ingresodatos_e.cgi", type="primary", use_container_width=True)
+                        st.link_button("🚀 Ir a Emitir Boleta en SII.cl", "https://www.sii.cl/servicios_online/1040-1287.html", type="primary", use_container_width=True)
                         st.rerun()
 
                 st.markdown("---")
