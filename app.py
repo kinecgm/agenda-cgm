@@ -150,7 +150,10 @@ def cargar_tabla(nombre_hoja):
         st.stop() 
 
 def guardar_tabla(nombre_hoja, df):
-    hoja = obtener_hoja(nombre_hoja)
+    # SEGURO ANTI-BORRADO: Si la tabla viene vacía, bloquea el guardado para no borrar el Excel
+    if df is None or df.empty or len(df.columns) == 0:
+        st.error(f"🛡️ Bloqueo de seguridad: se evitó sobrescribir '{nombre_hoja}' con una tabla vacía.")
+        return
     hoja.clear()
     if not df.empty:
         df_limpio = df.fillna("").astype(str)
