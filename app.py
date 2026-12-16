@@ -1726,34 +1726,58 @@ else:
 
                 # --- ASISTENTE RÁPIDO PARA EMISIÓN DE BOLETA SII ---
                 rut_actual = str(df_fichas.at[idx_ficha, 'RUT'] if 'RUT' in df_fichas.columns else '').strip()
+                dir_actual = str(df_fichas.at[idx_ficha, 'Dirección'] if 'Dirección' in df_fichas.columns else '').strip()
                 val_sesion_num = parse_dinero(df_fichas.at[idx_ficha, 'Valor Sesión'])
-                
+
+                # Contar sesiones pagadas sin boleta emitida aún
+                cant_sin_boleta = 1
+                if not df_full_clinica_hist.empty and 'Paciente' in df_full_clinica_hist.columns:
+                    if 'Boleta' not in df_full_clinica_hist.columns:
+                        df_full_clinica_hist['Boleta'] = "-"
+                    mask_pend_bhe = (
+                        (df_full_clinica_hist['Paciente'].astype(str).str.strip().str.upper() == paciente_seleccionado.upper()) &
+                        (df_full_clinica_hist['Pago'].isin(["Pagada ✅", "Saldada con Billetera ✅", "Pagada con Billetera ✅", "Pagada (Excedente) ✅"])) &
+                        (df_full_clinica_hist['Boleta'].astype(str).str.strip() != "Sí 🧾")
+                    )
+                    if mask_pend_bhe.sum() > 0:
+                        cant_sin_boleta = int(mask_pend_bhe.sum())
+
                 with st.expander("🧾 Emitir Boleta de Honorarios SII (Copiar en 1 Clic)"):
                     tasa_2026 = obtener_tasa_sii(date.today().year)
-                    tipo_calculo = st.radio("¿El valor ingresado es líquido o bruto?", ["Es lo que recibo (Líquido)", "Es el total antes de impuesto (Bruto)"], index=0)
                     
-                    if tipo_calculo == "Es lo que recibo (Líquido)":
-                        m_liquido = val_sesion_num
+                    col_cfg1, col_cfg2 = st.columns(2)
+                    with col_cfg1:
+                        cant_sesiones_bhe = st.number_input("N° de sesiones a boletear:", min_value=1, value=cant_sin_boleta, step=1, key=f"cant_bhe_{paciente_seleccionado}")
+                    with col_cfg2:
+                        tipo_calculo = st.radio("El valor ingresado es:", ["Líquido (lo que recibo)", "Bruto (antes de impuesto)"], index=0, key=f"tipo_bhe_{paciente_seleccionado}")
+
+                    monto_base_total = val_sesion_num * cant_sesiones_bhe
+
+                    if tipo_calculo == "Líquido (lo que recibo)":
+                        m_liquido = monto_base_total
                         m_bruto = m_liquido / (1 - tasa_2026) if m_liquido > 0 else 0.0
                         m_retencion = m_bruto - m_liquido
                     else:
-                        m_bruto = val_sesion_num
+                        m_bruto = monto_base_total
                         m_retencion = m_bruto * tasa_2026
                         m_liquido = m_bruto - m_retencion
-                        
-                    st.caption(f"Retención 2026 ({tasa_2026*100:.2f}%): ${m_retencion:,.0f} | Líquido: ${m_liquido:,.0f}".replace(",", "."))
-                    
+
+                    st.caption(f"Total por {cant_sesiones_bhe} sesión(es) — Retención 2026 ({tasa_2026*100:.2f}%): ${m_retencion:,.0f} | Líquido: ${m_liquido:,.0f}".replace(",", "."))
+
                     col_bhe1, col_bhe2 = st.columns(2)
                     with col_bhe1:
                         st.markdown("**1. RUT Receptor (toca para copiar):**")
                         st.code(rut_actual if rut_actual else "Sin RUT", language=None)
-                        st.markdown("**2. Monto Bruto a ingresar en SII:**")
-                        st.code(f"{int(round(m_bruto))}", language=None)
+                        st.markdown("**2. Dirección Receptor (toca para copiar):**")
+                        st.code(dir_actual if dir_actual else "Sin Dirección", language=None)
                     with col_bhe2:
-                        st.markdown("**3. Glosa del servicio:**")
-                        st.code(f"Atención kinésica integral - {paciente_seleccionado}", language=None)
-                        st.markdown("<br>", unsafe_allow_html=True)
-                        st.link_button("🚀 Abrir Portal BHE SII.cl", "https://www.sii.cl/servicios_online/1040-1287.html", type="primary", use_container_width=True)
+                        st.markdown("**3. Monto Bruto Total a ingresar en SII:**")
+                        st.code(f"{int(round(m_bruto))}", language=None)
+                        st.markdown("**4. Glosa del servicio:**")
+                        txt_ses = "1 sesión kinésica" if cant_sesiones_bhe == 1 else f"{cant_sesiones_bhe} sesiones kinésicas"
+                        st.code(f"Atención kinésica integral ({txt_ses}) - {paciente_seleccionado}", language=None)
+
+                    st.link_button("🚀 Abrir Portal BHE SII.cl", "https://www.sii.cl/servicios_online/1040-1287.html", type="primary", use_container_width=True)
 
                 st.markdown("---")
 
