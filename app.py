@@ -1888,34 +1888,6 @@ else:
         
         st.markdown("---")
 
-        # --- DEUDA TOTAL HISTÓRICA (TODOS LOS MESES) ---
-        df_todo_hist = cargar_tabla("Clinica")
-        deuda_total_historica = 0.0
-        sesiones_impagas_hist = 0
-        if not df_todo_hist.empty and 'Fecha' in df_todo_hist.columns:
-            mapa_val_h = obtener_valor_por_paciente()
-            mapa_pau_h = obtener_valor_pauta_por_paciente()
-            df_valid_h = df_todo_hist[
-                (~df_todo_hist['Detalle / Motivo'].isin(["Personal / Trámite 🛑", "Gimnasio 🏋️"])) &
-                (df_todo_hist['Paciente'].astype(str).str.strip() != "") &
-                (df_todo_hist['Paciente'].astype(str).str.strip().str.upper() != "ALMUERZO")
-            ].copy()
-            if 'Abono ($)' not in df_valid_h.columns: df_valid_h['Abono ($)'] = ""
-            for _, rh in df_valid_h.iterrows():
-                p_norm = str(rh['Paciente']).strip().upper()
-                es_pau = (str(rh['Detalle / Motivo']).strip() == "Pauta Online 💻")
-                v_base = mapa_pau_h.get(p_norm, 0.0) if es_pau else mapa_val_h.get(p_norm, 0.0)
-                est_p = str(rh['Pago']).strip()
-                ab_v = parse_dinero(rh['Abono ($)'])
-                if est_p == "No pagada ❌":
-                    deuda_total_historica += v_base
-                    sesiones_impagas_hist += 1
-                elif est_p == "Abono Parcial ⏳":
-                    deuda_total_historica += max(0.0, v_base - ab_v)
-                    sesiones_impagas_hist += 1
-
-        st.error(f"📌 **Deuda Total Acumulada (Todos los meses):** ${deuda_total_historica:,.0f} ({sesiones_impagas_hist} atención(es) pendiente(s))".replace(",", "."))
-
         # --- RESUMEN SEMANAL (LUNES A DOMINGO) ---
         st.markdown(f"#### 🗓️ Resumen Semanal — {mes_seleccionado} {año_seleccionado}")
         if not df_todo_hist.empty and 'Fecha' in df_todo_hist.columns:
