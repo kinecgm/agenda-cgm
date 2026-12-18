@@ -1887,7 +1887,6 @@ else:
         col_d4.metric("💳 Tanques a Favor", f"${total_billetera_global:,.0f}".replace(",", "."), help="Dinero adelantado por pacientes aún no consumido")
         
         st.markdown("---")
-                st.markdown("---")
 
         # --- DEUDA TOTAL HISTÓRICA (TODOS LOS MESES) ---
         df_todo_hist = cargar_tabla("Clinica")
