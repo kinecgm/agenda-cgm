@@ -1887,7 +1887,62 @@ else:
         col_d4.metric("💳 Tanques a Favor", f"${total_billetera_global:,.0f}".replace(",", "."), help="Dinero adelantado por pacientes aún no consumido")
         
         st.markdown("---")
+        
+        # --- RESUMEN SEMANAL (LUNES A DOMINGO) ---
+        st.markdown(f"#### 🗓️ Resumen Semanal — {mes_seleccionado} {año_seleccionado}")
+        if not df_todo_hist.empty and 'Fecha' in df_todo_hist.columns:
+            prefijo_sem = mes_dashboard.strftime("%Y-%m")
+            df_sem_fin = df_todo_hist[
+                (df_todo_hist['Fecha'].astype(str).str.startswith(prefijo_sem)) &
+                (~df_todo_hist['Detalle / Motivo'].isin(["Personal / Trámite 🛑", "Gimnasio 🏋️"])) &
+                (df_todo_hist['Paciente'].astype(str).str.strip() != "") &
+                (df_todo_hist['Paciente'].astype(str).str.strip().str.upper() != "ALMUERZO")
+            ].copy()
 
+            if not df_sem_fin.empty:
+                if 'Abono ($)' not in df_sem_fin.columns: df_sem_fin['Abono ($)'] = ""
+                df_sem_fin['Fecha_dt'] = pd.to_datetime(df_sem_fin['Fecha'], errors='coerce')
+                df_sem_fin = df_sem_fin.dropna(subset=['Fecha_dt'])
+                df_sem_fin['Lunes'] = df_sem_fin['Fecha_dt'].apply(lambda d: (d - timedelta(days=d.weekday())).date())
+
+                mapa_val_s = obtener_valor_por_paciente()
+                mapa_pau_s = obtener_valor_pauta_por_paciente()
+                resumen_semanas = {}
+
+                for _, rs in df_sem_fin.iterrows():
+                    lun = rs['Lunes']
+                    if lun not in resumen_semanas:
+                        resumen_semanas[lun] = {"Atenciones": 0, "Plata": 0.0, "Deuda": 0.0}
+                    p_norm = str(rs['Paciente']).strip().upper()
+                    es_pau = (str(rs['Detalle / Motivo']).strip() == "Pauta Online 💻")
+                    v_base = mapa_pau_s.get(p_norm, 0.0) if es_pau else mapa_val_s.get(p_norm, 0.0)
+                    est_p = str(rs['Pago']).strip()
+                    ab_v = parse_dinero(rs['Abono ($)'])
+
+                    resumen_semanas[lun]["Atenciones"] += 1
+                    if est_p == "Pagada ✅":
+                        resumen_semanas[lun]["Plata"] += ab_v if ab_v > 0 else v_base
+                    elif est_p in ["Pagada (Excedente) ✅", "Saldada con Billetera ✅", "Pagada con Billetera ✅"]:
+                        resumen_semanas[lun]["Plata"] += ab_v
+                    elif est_p == "Abono Parcial ⏳":
+                        resumen_semanas[lun]["Plata"] += ab_v
+                        resumen_semanas[lun]["Deuda"] += max(0.0, v_base - ab_v)
+                    elif est_p == "No pagada ❌":
+                        resumen_semanas[lun]["Deuda"] += v_base
+
+                filas_sem = []
+                for lun in sorted(resumen_semanas.keys()):
+                    dom = lun + timedelta(days=6)
+                    data_s = resumen_semanas[lun]
+                    filas_sem.append({
+                        "Semana": f"{lun.strftime('%d/%m')} - {dom.strftime('%d/%m')}",
+                        "Atenciones": data_s["Atenciones"],
+                        "Plata ($)": f"${data_s['Plata']:,.0f}".replace(",", "."),
+                        "Deuda ($)": f"${data_s['Deuda']:,.0f}".replace(",", ".")
+                    })
+                st.dataframe(pd.DataFrame(filas_sem), use_container_width=True, hide_index=True)
+            else:
+                st.info(f"No hay atenciones registradas en {mes_seleccionado} {año_seleccionado}.")
         st.markdown("### 🏛️ Proyección de Impuestos SII (Boletas de Honorarios)")
         st.info(f"💡 Para el año {año_seleccionado}, la retención legal del SII es de **{tasa_sii_actual*100:.2f}%**. Esto solo se calcula sobre las sesiones que marcaste con `Sí 🧾` en la columna 'Boleta SII'.")
         
