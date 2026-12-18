@@ -2096,6 +2096,7 @@ else:
                 df_anual_visual[col] = df_anual_visual[col].apply(lambda x: f"${x:,.0f}".replace(",", "."))
             st.dataframe(df_anual_visual, use_container_width=True, hide_index=True)
                         st.markdown("<br>", unsafe_allow_html=True)
+            
             col_g1, col_g2 = st.columns(2)
 
             with col_g1:
