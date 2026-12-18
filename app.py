@@ -2095,5 +2095,17 @@ else:
             for col in ["Ingresos Totales", "Deuda Pendiente", "Retención SII Proyectada"]:
                 df_anual_visual[col] = df_anual_visual[col].apply(lambda x: f"${x:,.0f}".replace(",", "."))
             st.dataframe(df_anual_visual, use_container_width=True, hide_index=True)
+                        st.markdown("<br>", unsafe_allow_html=True)
+            col_g1, col_g2 = st.columns(2)
+
+            with col_g1:
+                st.markdown("##### 🩺 Sesiones por Mes")
+                df_graf_ses = df_anual.set_index("Mes")[["Atenciones"]]
+                st.bar_chart(df_graf_ses, color="#18BC9C", use_container_width=True)
+
+            with col_g2:
+                st.markdown("##### 💰 Ingresos vs. Deuda por Mes ($)")
+                df_graf_din = df_anual.set_index("Mes")[["Ingresos Totales", "Deuda Pendiente"]]
+                st.bar_chart(df_graf_din, color=["#2ECC71", "#E74C3C"], use_container_width=True)
         else:
             st.info(f"No hay movimientos financieros registrados en el sistema durante {año_seleccionado}.")
