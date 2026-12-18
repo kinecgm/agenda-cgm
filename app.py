@@ -1890,7 +1890,7 @@ else:
         
         # --- RESUMEN SEMANAL (LUNES A DOMINGO) ---
         st.markdown(f"#### 🗓️ Resumen Semanal — {mes_seleccionado} {año_seleccionado}")
-        
+        df_todo_hist = cargar_tabla("Clinica")
         if not df_todo_hist.empty and 'Fecha' in df_todo_hist.columns:
             prefijo_sem = mes_dashboard.strftime("%Y-%m")
             df_sem_fin = df_todo_hist[
