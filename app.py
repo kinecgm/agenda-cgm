@@ -2095,17 +2095,42 @@ else:
             for col in ["Ingresos Totales", "Deuda Pendiente", "Retención SII Proyectada"]:
                 df_anual_visual[col] = df_anual_visual[col].apply(lambda x: f"${x:,.0f}".replace(",", "."))
             st.dataframe(df_anual_visual, use_container_width=True, hide_index=True)
+                       import altair as alt
+
+            orden_meses = df_anual["Mes"].tolist()
             st.markdown("<br>", unsafe_allow_html=True)
             col_g1, col_g2 = st.columns(2)
 
             with col_g1:
                 st.markdown("##### 🩺 Sesiones por Mes")
-                df_graf_ses = df_anual.set_index("Mes")[["Atenciones"]]
-                st.bar_chart(df_graf_ses, color="#18BC9C", use_container_width=True)
+                chart_ses = alt.Chart(df_anual).mark_bar(color="#18BC9C").encode(
+                    x=alt.X("Mes:N", sort=orden_meses, title=None),
+                    y=alt.Y("Atenciones:Q", title="Atenciones"),
+                    tooltip=["Mes", "Atenciones"]
+                )
+                st.altair_chart(chart_ses, use_container_width=True)
 
             with col_g2:
                 st.markdown("##### 💰 Ingresos vs. Deuda por Mes ($)")
-                df_graf_din = df_anual.set_index("Mes")[["Ingresos Totales", "Deuda Pendiente"]]
-                st.bar_chart(df_graf_din, color=["#2ECC71", "#E74C3C"], use_container_width=True)
+                df_din_melt = df_anual.melt(
+                    id_vars="Mes",
+                    value_vars=["Ingresos Totales", "Deuda Pendiente"],
+                    var_name="Tipo",
+                    value_name="Monto"
+                )
+                chart_din = alt.Chart(df_din_melt).mark_bar().encode(
+                    x=alt.X("Mes:N", sort=orden_meses, title=None),
+                    y=alt.Y("Monto:Q", title="$ CLP"),
+                    color=alt.Color(
+                        "Tipo:N",
+                        scale=alt.Scale(
+                            domain=["Ingresos Totales", "Deuda Pendiente"],
+                            range=["#2ECC71", "#E74C3C"]
+                        ),
+                        legend=alt.Legend(orient="bottom", title=None)
+                    ),
+                    tooltip=["Mes", "Tipo", "Monto"]
+                )
+                st.altair_chart(chart_din, use_container_width=True)
         else:
             st.info(f"No hay movimientos financieros registrados en el sistema durante {año_seleccionado}.")
