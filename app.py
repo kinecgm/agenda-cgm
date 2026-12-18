@@ -2095,7 +2095,7 @@ else:
             for col in ["Ingresos Totales", "Deuda Pendiente", "Retención SII Proyectada"]:
                 df_anual_visual[col] = df_anual_visual[col].apply(lambda x: f"${x:,.0f}".replace(",", "."))
             st.dataframe(df_anual_visual, use_container_width=True, hide_index=True)
-                       import altair as alt
+            import altair as alt
 
             orden_meses = df_anual["Mes"].tolist()
             st.markdown("<br>", unsafe_allow_html=True)
